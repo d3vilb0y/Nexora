@@ -19,8 +19,8 @@ export const metadata: Metadata = {
     "Track partners, personnel, certifications, engagement and partner health.",
 };
 
-/** Nav entries paired with the permission that unlocks them. */
-const NAV: (NavItem & { permission: string })[] = [
+/** Nav entries paired with the permission that unlocks them (null = any session). */
+const NAV: (NavItem & { permission: string | null })[] = [
   { href: "/", label: "Dashboard", permission: "dashboard.view" },
   { href: "/activity", label: "Activity", permission: "dashboard.view" },
   { href: "/log", label: "Log", permission: "engagements.manage" },
@@ -36,12 +36,13 @@ const NAV: (NavItem & { permission: string })[] = [
   { href: "/tiers", label: "Tiers", permission: "tiers.view" },
   { href: "/admin", label: "Admin", permission: "vendors.manage" },
   { href: "/admin/access", label: "Access", permission: "access.manage" },
+  { href: "/api-docs", label: "API", permission: null },
 ];
 
 function visibleNav(session: Session): NavItem[] {
-  return NAV.filter((item) => hasPermission(session, item.permission)).map(
-    ({ href, label }) => ({ href, label })
-  );
+  return NAV.filter(
+    (item) => item.permission === null || hasPermission(session, item.permission)
+  ).map(({ href, label }) => ({ href, label }));
 }
 
 export default async function RootLayout({
