@@ -41,7 +41,8 @@ export function importDeals(
   const byName = new Map(partners.map((p) => [p.name.trim().toLowerCase(), p.id]));
 
   const findBySfId = db.prepare(
-    "SELECT id FROM deals WHERE salesforce_id = ? AND salesforce_id != ''"
+    `SELECT d.id FROM deals d JOIN partners p ON p.id = d.partner_id
+     WHERE d.salesforce_id = ? AND p.vendor_id = ?`
   );
   const update = db.prepare(
     `UPDATE deals SET partner_id = ?, customer = ?, title = ?, value = ?, stage = ?, closed_date = ? WHERE id = ?`
@@ -70,7 +71,7 @@ export function importDeals(
       const { stage, closed } = mapStage(rec.stage);
       const closedDate = closed ? rec.closeDate || today : "";
       const existing = rec.salesforceId
-        ? (findBySfId.get(rec.salesforceId) as { id: number } | undefined)
+        ? (findBySfId.get(rec.salesforceId, vendorId) as { id: number } | undefined)
         : undefined;
       if (existing) {
         update.run(partnerId, rec.customer, rec.title, rec.value, stage, closedDate, existing.id);
