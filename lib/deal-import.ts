@@ -6,7 +6,7 @@ export type ImportRecord = {
   partnerName: string;
   customer: string;
   title: string;
-  value: number;
+  value: number | null;
   stage: string;
   closeDate: string;
 };
@@ -41,10 +41,12 @@ export function importDeals(
   const byName = new Map(partners.map((p) => [p.name.trim().toLowerCase(), p.id]));
 
   const findBySfId = db.prepare(
-    "SELECT id FROM deals WHERE salesforce_id = ? AND salesforce_id != ''"
+    `SELECT d.id FROM deals d JOIN partners p ON p.id = d.partner_id
+     WHERE d.salesforce_id = ? AND p.vendor_id = ?`
   );
   const update = db.prepare(
-    `UPDATE deals SET partner_id = ?, customer = ?, title = ?, value = ?, stage = ?, closed_date = ? WHERE id = ?`
+    `UPDATE deals SET partner_id = ?, customer = COALESCE(NULLIF(?, ''), NULLIF(customer, ''), ?),
+     title = ?, value = COALESCE(?, value), stage = ?, closed_date = ? WHERE id = ?`
   );
   const insert = db.prepare(
     `INSERT INTO deals (partner_id, customer, title, value, stage, support_provided, registered_date, closed_date, salesforce_id, notes)
@@ -70,17 +72,17 @@ export function importDeals(
       const { stage, closed } = mapStage(rec.stage);
       const closedDate = closed ? rec.closeDate || today : "";
       const existing = rec.salesforceId
-        ? (findBySfId.get(rec.salesforceId) as { id: number } | undefined)
+        ? (findBySfId.get(rec.salesforceId, vendorId) as { id: number } | undefined)
         : undefined;
       if (existing) {
-        update.run(partnerId, rec.customer, rec.title, rec.value, stage, closedDate, existing.id);
+        update.run(partnerId, rec.customer, rec.title, rec.title, rec.value, stage, closedDate, existing.id);
         summary.updated++;
       } else {
         insert.run(
           partnerId,
           rec.customer || rec.title,
           rec.title,
-          rec.value,
+          rec.value ?? 0,
           stage,
           today,
           closedDate,
@@ -144,7 +146,7 @@ export function parseSalesforceCsv(text: string): {
     value:
       amountCol !== -1
         ? Number((row[amountCol] ?? "0").replace(/[^0-9.-]/g, "")) || 0
-        : 0,
+        : null,
     stage: stageCol !== -1 ? (row[stageCol] ?? "").trim() : "",
     closeDate: closeCol !== -1 ? (row[closeCol] ?? "").trim() : "",
   }));
