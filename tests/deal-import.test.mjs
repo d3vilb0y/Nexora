@@ -12,7 +12,7 @@ test("Salesforce reimports keep deals and notes within each vendor", async (t) =
     },
   });
   t.after(() => hooks.deregister());
-  const { importDeals } = await import("../lib/deal-import.ts");
+  const { importDeals, parseSalesforceCsv } = await import("../lib/deal-import.ts");
   const db = new Database(":memory:");
   globalThis.__nexoraDb = db;
   t.after(() => {
@@ -38,4 +38,15 @@ test("Salesforce reimports keep deals and notes within each vendor", async (t) =
     { partner_id: 11, value: 100, notes: "Note 1" },
     { partner_id: 22, value: 200, notes: "Note 2" },
   ]);
+
+  const partial = parseSalesforceCsv("Partner,Name,Id\nAcme,Renewal,123\nAcme,New deal,456");
+  assert.equal(importDeals(partial.records, 1).imported, 1);
+  assert.equal(importDeals(partial.records, 1).updated, 2);
+  assert.deepEqual(db.prepare("SELECT customer, value FROM deals WHERE partner_id = 11 ORDER BY id").all(), [
+    { customer: "Buyer", value: 100 },
+    { customer: "New deal", value: 0 },
+  ]);
+  const zero = parseSalesforceCsv("Partner,Name,Id,Amount\nAcme,Renewal,123,0");
+  assert.equal(importDeals(zero.records, 1).updated, 1);
+  assert.equal(db.prepare("SELECT value FROM deals WHERE id = 1").get().value, 0);
 });
